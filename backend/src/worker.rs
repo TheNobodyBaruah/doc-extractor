@@ -108,20 +108,46 @@ async fn worker_loop(
     config: Arc<Config>,
     gemini: Arc<GeminiClient>,
 ) {
+    let mut conn: Option<redis::aio::MultiplexedConnection> = None;
+
     loop {
-        match queue.pop_blocking(5.0).await {
+        if conn.is_none() {
+            match queue.open_worker_connection().await {
+                Ok(c) => {
+                    tracing::debug!("Worker #{} connected to Redis", worker_idx);
+                    conn = Some(c);
+                }
+                Err(err) => {
+                    tracing::error!(
+                        "Worker #{} failed to connect to Redis: {}. Retrying in 2s...",
+                        worker_idx,
+                        err
+                    );
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    continue;
+                }
+            }
+        }
+
+        let pop_result = match conn.as_mut() {
+            Some(redis_conn) => queue.pop_blocking(redis_conn, 5.0).await,
+            None => continue,
+        };
+
+        match pop_result {
             Ok(Some(version_id)) => {
                 process_job(worker_idx, &pool, &queue, &config, &gemini, version_id).await;
             }
             Ok(None) => {
-                // BRPOP timed out — loop again cleanly
+                // BRPOP timed out — keep the connection open and poll again
             }
             Err(err) => {
                 tracing::error!(
-                    "Worker #{} Redis error: {}. Backing off 2s...",
+                    "Worker #{} Redis error: {}. Dropping connection and backing off 2s...",
                     worker_idx,
                     err
                 );
+                conn = None;
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
         }
