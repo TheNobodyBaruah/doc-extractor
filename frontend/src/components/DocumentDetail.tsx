@@ -317,7 +317,7 @@ export const DocumentDetail: React.FC<Props> = ({ documentId, onBack }) => {
 
                   {/* Extracted / Effective Value */}
                   <div className="mt-3">
-                    {val.is_gap ? (
+                    {val.is_gap && val.review_status !== "corrected" ? (
                       <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
                         <span className="font-semibold">
                           No value extracted:{" "}
@@ -325,16 +325,23 @@ export const DocumentDetail: React.FC<Props> = ({ documentId, onBack }) => {
                         {val.gap_reason || "Not present in document"}
                       </div>
                     ) : (
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-lg font-bold text-slate-900">
-                          {val.effective_value}
-                        </span>
-                        {val.review_status === "corrected" &&
-                          val.extracted_value && (
-                            <span className="text-xs text-slate-400 line-through">
-                              LLM: {val.extracted_value}
-                            </span>
-                          )}
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span className="text-lg font-bold text-slate-900">
+                            {val.effective_value}
+                          </span>
+                          {val.review_status === "corrected" &&
+                            val.extracted_value && (
+                              <span className="text-xs text-slate-400 line-through">
+                                LLM: {val.extracted_value}
+                              </span>
+                            )}
+                        </div>
+                        {val.is_gap && val.review_status === "corrected" && (
+                          <div className="text-xs text-amber-700">
+                            Manually entered (originally missing from extraction)
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -434,7 +441,9 @@ export const DocumentDetail: React.FC<Props> = ({ documentId, onBack }) => {
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
-                        {val.is_gap ? "Enter Value" : "Correct"}
+                        {val.is_gap && val.review_status !== "corrected"
+                          ? "Enter Value"
+                          : "Edit Value"}
                       </button>
                     </div>
                   )}
