@@ -22,7 +22,7 @@ use crate::llm::GeminiClient;
 use crate::queue::JobQueue;
 use crate::routes::{build_router, AppState};
 use crate::seed::seed_fixtures_if_needed;
-use crate::worker::spawn_background_workers;
+use crate::worker::{recover_on_startup, spawn_background_workers};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -46,6 +46,9 @@ async fn main() -> anyhow::Result<()> {
         config.gemini_api_key.clone(),
         config.gemini_model.clone(),
     ));
+
+    // Immediately recover any jobs interrupted by a crash/restart or wiped by Redis FLUSHALL
+    recover_on_startup(&pool, &queue).await?;
 
     // Seed version 1 of fixtures idempotently
     seed_fixtures_if_needed(&pool, &queue, &config).await?;

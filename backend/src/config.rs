@@ -87,9 +87,9 @@ impl Config {
                 .parse()
                 .unwrap_or(4),
             lease_ttl_secs: env::var("LEASE_TTL_SECS")
-                .unwrap_or_else(|_| "120".to_string())
+                .unwrap_or_else(|_| "45".to_string())
                 .parse()
-                .unwrap_or(120),
+                .unwrap_or(45),
             reconcile_interval_secs: env::var("RECONCILE_INTERVAL_SECS")
                 .unwrap_or_else(|_| "5".to_string())
                 .parse()

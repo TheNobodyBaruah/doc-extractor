@@ -9,6 +9,52 @@ use crate::llm::GeminiClient;
 use crate::models::DocumentVersionRow;
 use crate::queue::JobQueue;
 
+/// Single-instance startup recovery:
+/// Immediately resets any `extracting` rows left behind by a prior crash/restart
+/// and re-enqueues `queued` rows in case Redis was flushed before startup.
+pub async fn recover_on_startup(pool: &PgPool, queue: &JobQueue) -> anyhow::Result<()> {
+    // 1. Reset any rows that were mid-extraction when the previous process died
+    let interrupted: Vec<(Uuid,)> = sqlx::query_as(
+        r#"
+        UPDATE document_versions
+        SET status = 'queued',
+            locked_until = NULL,
+            updated_at = NOW()
+        WHERE status = 'extracting'
+        RETURNING id
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    for (id,) in interrupted {
+        tracing::warn!("Startup recovery reset interrupted job {} back to queued", id);
+        if let Err(e) = queue.force_enqueue(id).await {
+            tracing::error!("Startup recovery failed to re-enqueue job {}: {}", id, e);
+        }
+    }
+
+    // 2. Immediately push any already-queued rows (handles FLUSHALL + restart without waiting for reconciler)
+    let queued: Vec<(Uuid,)> = sqlx::query_as(
+        r#"
+        SELECT id
+        FROM document_versions
+        WHERE status = 'queued'
+        ORDER BY created_at ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    for (id,) in queued {
+        if let Err(e) = queue.enqueue(id).await {
+            tracing::error!("Startup recovery failed to enqueue queued job {}: {}", id, e);
+        }
+    }
+
+    Ok(())
+}
+
 pub fn spawn_background_workers(
     pool: PgPool,
     queue: JobQueue,
